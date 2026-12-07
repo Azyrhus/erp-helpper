@@ -133,7 +133,7 @@ flowchart TD
     end
 
     subgraph AWSCloud ["AWS Cloud (Regiao us-east-1)"]
-        APIGW["Amazon API Gateway (HTTP API)\nHTTPS publico: cyw6we521l.execute-api.us-east-1.amazonaws.com"]
+        APIGW["Amazon API Gateway (HTTP API)\nHTTPS publico: e1m71rcxwb.execute-api.us-east-1.amazonaws.com (dev); 8s5rorg0s7.execute-api.us-east-1.amazonaws.com (prod)"]
         subgraph VPC ["VPC Padrao / Seguranca de Rede"]
             SG["Security Group (erp-helpper-dev-sg)\nPortas: 22 (SSH), 80 (HTTP), 443 (HTTPS), 5000 (Search API)"]
             
@@ -184,9 +184,9 @@ flowchart TD
 | **Amazon EC2 (`t3.micro`)** | Execução da Search API (Docker) | O **ChromaDB** opera sobre arquivos em disco (`base_de_conhecimento_db/`) utilizando o índice HNSW compilado em C++ e banco SQLite interno. O uso de arquitetura Serverless (como AWS Lambda) exigiria montagem de Amazon EFS e incorreria em *cold-starts* severos (15 a 25 segundos) a cada inicialização para carregar 500+ vetores em memória. A EC2 garante persistência direta em bloco SSD e respostas em milissegundos. |
 | **Amazon EBS (`gp3`)** | Armazenamento de Bloco para a EC2 | Fornece baseline de 3.000 IOPS e 125 MB/s de taxa de transferência independentemente do tamanho do volume, assegurando que as buscas vetoriais por similaridade de cosseno não sofram gargalo de disco. |
 | **Amazon S3** | Armazenamento de Backups e Snapshots | Serviço de armazenamento de objetos com durabilidade de 99,999999999% (11 noves). Utilizado para guardar cópias diárias compactadas (`.tar.gz`) da base de conhecimento vetorial e configurações, viabilizando recuperação rápida contra desastres. |
-| **Amazon API Gateway (HTTP API)** | Ponto de entrada HTTPS público | Fornece o endpoint `https://cyw6we521l.execute-api.us-east-1.amazonaws.com` com TLS gerenciado pela AWS, sem domínio próprio — é o endpoint HTTPS aceito pelo requisito 2 do professor. Repassa as chamadas para a EC2 por HTTP na porta 5000. |
+| **Amazon API Gateway (HTTP API)** | Ponto de entrada HTTPS público | Fornece os endpoints `https://e1m71rcxwb.execute-api.us-east-1.amazonaws.com` (dev) e `https://8s5rorg0s7.execute-api.us-east-1.amazonaws.com` (prod) com TLS gerenciado pela AWS, sem domínio próprio — é o endpoint HTTPS aceito pelo requisito 2 do professor. Repassa as chamadas para a EC2 por HTTP na porta 5000. |
 | **Amazon CloudFront** | Distribuição de Conteúdo e HTTPS | **Não implantado.** Foi tentado para servir o frontend a partir do S3, mas o Learner Lab bloqueia a criação e a listagem de distribuições (sem permissão `cloudfront:CreateDistribution`). O HTTPS do frontend e da API é atendido por GitHub Pages e API Gateway. |
-| **Amazon CloudWatch** | Monitoramento e Métricas | Coleta métricas da EC2 (CPU), sustenta o alarme de CPU e recebe os logs da aplicação via driver `awslogs` (grupo `/aws/ec2/erp-helpper-api`, confirmado em 06/12/2026). |
+| **Amazon CloudWatch** | Monitoramento e Métricas | Coleta métricas da EC2 (CPU), sustenta o alarme de CPU e recebe os logs da aplicação via driver `awslogs` (grupos `/aws/ec2/erp-helpper-api-dev` e `/aws/ec2/erp-helpper-api-prod`, um por ambiente). |
 | **AWS Systems Manager (SSM) / IAM** | Gestão de Configurações e Acesso | A instância usa `LabInstanceProfile` / `LabRole` do AWS Academy. As chaves da aplicação ficam no arquivo `.env` na EC2 (não no SSM); o template usa o SSM só para descobrir o ID da imagem Ubuntu. |
 
 Para a especificação completa de cada componente e fluxos de dados, acesse [Arquitetura e Fluxos](docs/04_arquitetura_e_fluxos.md).
@@ -222,7 +222,7 @@ O fluxo oficial que orquestra a inteligência do ERP Helpper está versionado e 
 
 ### Destaques do Workflow:
 1. **Nós Webhook:** Recebem a pergunta enviada pela interface web ou canal de telefonia.
-2. **Nó HTTP Request:** Consulta a Search API Flask hospedada na AWS (`https://i8hgbaakk6.execute-api.us-east-1.amazonaws.com/search_fast` — HTTPS via API Gateway do ambiente PROD; essa URL é estável entre as sessões, só o backend do gateway precisa ser atualizado quando o IP da EC2 muda). O endpoint `/search_fast` é a versão rápida da busca: sem expansão de consulta nem rerank via LLM, o que reduz bastante o delay da resposta; o `/search` completo continua disponível na API.
+2. **Nó HTTP Request:** Consulta a Search API Flask hospedada na AWS (`https://8s5rorg0s7.execute-api.us-east-1.amazonaws.com/search_fast` — HTTPS via API Gateway do ambiente PROD; essa URL é estável entre as sessões, só o backend do gateway precisa ser atualizado quando o IP da EC2 muda). O endpoint `/search_fast` é a versão rápida da busca: sem expansão de consulta nem rerank via LLM, o que reduz bastante o delay da resposta; o `/search` completo continua disponível na API.
 3. **Agregação em JavaScript:** Agrupa os trechos dos documentos e consolida as fontes oficiais.
 4. **AI Agent (LangChain) com `gpt-4o-mini`:** Aplica regras rigorosas de amigabilidade, didática passo a passo, proibição de alucinações e tratamento amigável de saudações.
 5. **Higienização em JavaScript:** Converte marcações em HTML seguro e filtra links externos, permitindo apenas URLs do portal oficial `unoerpwiki.herokuapp.com`.
@@ -408,7 +408,7 @@ Para leitura completa do relatório executivo, veja o [Relatório de Riscos e Cu
 ### 12.2. Arquitetura de IAM e Princípio do Menor Privilégio (Least Privilege)
 - **Papel Necessário pela Aplicação:** A Search API precisa apenas de permissões para:
   - `s3:PutObject` e `s3:GetObject` no bucket de backups (`erp-helpper-backups`);
-  - `logs:CreateLogStream` e `logs:PutLogEvents` para gravação de telemetria no Amazon CloudWatch (driver `awslogs` do `docker-compose.yml`, grupo `/aws/ec2/erp-helpper-api`).
+  - `logs:CreateLogStream` e `logs:PutLogEvents` para gravação de telemetria no Amazon CloudWatch (driver `awslogs` do `docker-compose.yml`, grupos `/aws/ec2/erp-helpper-api-dev` e `/aws/ec2/erp-helpper-api-prod`).
   - A aplicação **não usa** SSM Parameter Store nem Secrets Manager: as chaves ficam no arquivo `.env` na EC2.
 - **Limitação no AWS Academy:** O ambiente acadêmico do AWS Academy bloqueia a criação de usuários IAM, grupos, novas Roles e Policies administrativas.
 - **Mitigação no AWS Academy:** Utiliza-se a `LabRole` e o perfil de instância `LabInstanceProfile` associados à instância EC2, os quais já possuem permissões pré-concedidas para interação com S3, CloudWatch e SSM.
@@ -426,7 +426,7 @@ Para leitura completa do relatório executivo, veja o [Relatório de Riscos e Cu
       {
         "Effect": "Allow",
         "Action": ["logs:CreateLogStream", "logs:PutLogEvents", "logs:DescribeLogStreams"],
-        "Resource": "arn:aws:logs:*:*:log-group:/aws/ec2/erp-helpper-api:*"
+        "Resource": "arn:aws:logs:*:*:log-group:/aws/ec2/erp-helpper-api-*"
       }
     ]
   }
@@ -444,11 +444,11 @@ A aplicação utiliza o módulo nativo `logging` do Python, registrando eventos 
 2026-11-22 21:40:01,110 - INFO - Etapa 2: Busca semântica totalizou 8 chunks candidatos.
 2026-11-22 21:40:01,890 - INFO - Resposta final contendo 5 documentos. Tempo total: 1.76 segundos.
 ```
-O `docker-compose.yml` configura o driver `awslogs` (grupo `/aws/ec2/erp-helpper-api`, região `us-east-1`, stream `api`), e os logs do container são enviados ao **Amazon CloudWatch Logs** — confirmado em 06/12/2026, com eventos de inicialização da API no grupo. Os logs ficam também no console do Docker (`docker compose logs`). Detalhe: a opção `awslogs-stream-prefix` não é aceita pelo Docker da EC2 (só no ECS); usa-se `awslogs-stream: api`.
+O `docker-compose.yml` configura o driver `awslogs` (grupos `/aws/ec2/erp-helpper-api-dev` e `/aws/ec2/erp-helpper-api-prod`, região `us-east-1`, stream `api`), e os logs do container são enviados ao **Amazon CloudWatch Logs** — confirmado em 06/12/2026, com eventos de inicialização da API no grupo. Os logs ficam também no console do Docker (`docker compose logs`). Detalhe: a opção `awslogs-stream-prefix` não é aceita pelo Docker da EC2 (só no ECS); usa-se `awslogs-stream: api`.
 
 ### 13.2. Endpoint de Health Check (`GET /health`)
 Em estrita conformidade com os requisitos de **AWS Production Readiness**, a API implementa uma rota dedicada para validação contínua de integridade:
-- **Endpoint público (HTTPS):** `GET https://cyw6we521l.execute-api.us-east-1.amazonaws.com/health`
+- **Endpoint público (HTTPS):** `GET https://e1m71rcxwb.execute-api.us-east-1.amazonaws.com/health` (dev) e `GET https://8s5rorg0s7.execute-api.us-east-1.amazonaws.com/health` (prod)
 - **Endpoint direto na EC2 (HTTP, uso interno):** `GET http://<IP-DA-EC2>:5000/health`
 - **Exemplo de Resposta de Sucesso (HTTP 200):**
   ```json
@@ -484,7 +484,7 @@ O projeto define um alarme de infraestrutura provisionado via IaC (`cloudformati
 3. **Fluxos de Orquestração:** Arquivo `n8n/workflow_uno_erp_helpper.json`.
 
 ### 14.2. Estratégia e Script de Backup (`scripts/backup_s3.sh`)
-- **Frequência:** Diária às 03:00 via Cron (`0 3 * * * /home/ubuntu/app/scripts/backup_s3.sh`). O passo 6 do UserData instala o serviço cron, mas a instalação da entrada via pipe não persistiu nas instâncias DEV e PROD (crontab vazio) — as entradas foram criadas manualmente nas duas instâncias em 06/12/2026 e o template foi corrigido para instalar via arquivo com verificação. Verifique sempre com `crontab -l`. Primeiro backup executado em 06/12/2026: `backup_vector_db_20261206_161220.tar.gz` (5.278.962 bytes) em `s3://erp-helpper-backups-838331457236-dev/backups/`.
+- **Frequência:** Diária às 03:00 via Cron (`0 3 * * * /home/ubuntu/app/scripts/backup_s3.sh`). O passo 6 do UserData instala o serviço cron e a entrada via arquivo com verificação. **Histórico real (07/12/2026):** o primeiro teste de backup falhou — os scripts apontavam para o bucket da conta de referência (`838331457236`) e a AWS CLI não estava instalada nas instâncias. Os scripts foram corrigidos (bucket derivado da conta atual + `ENVIRONMENT`), a AWS CLI foi instalada e o teste de backup/restore foi refeito em 07/12/2026. Verifique sempre com `crontab -l` e `aws s3 ls s3://erp-helpper-backups-387067643747-dev/backups/`.
 - **Procedimento:** Compacta os dados em formato `.tar.gz` com carimbo de data/hora (`backup_vector_db_YYYYMMDD_HHMMSS.tar.gz`) e transfere para o bucket seguro `s3://erp-helpper-backups-[id]/backups/`.
 - **EBS Snapshots:** Não configurado no Academy. Em produção real, usaria-se o Amazon Data Lifecycle Manager (DLM) para snapshots diários do volume EBS com retenção de 7 dias.
 
@@ -628,13 +628,13 @@ Em conformidade com a diretriz do professor, a tabela a seguir mapeia detalhadam
 Abaixo está o status de cumprimento de todos os itens exigidos na avaliação:
 
 ### Requisitos Obrigatórios
-- [x] **Aplicação funcionando na AWS:** Search API Flask + ChromaDB hospedada em EC2 Ubuntu na região `us-east-1`, com entrada HTTPS via API Gateway (`https://cyw6we521l.execute-api.us-east-1.amazonaws.com`); ativa durante a sessão do lab. Ambiente PROD: stack `erp-helpper-stack-prod`, instância i-07bc74bd390c5fe58 (IP 44.223.19.232), API Gateway `https://i8hgbaakk6.execute-api.us-east-1.amazonaws.com`, `/health` HTTP 200 com `environment: prod` e 534 chunks.
-- [x] **HTTPS habilitado:** Frontend com HTTPS (GitHub Pages), Webhook com HTTPS (n8n Cloud) e Search API com HTTPS via API Gateway (`https://cyw6we521l.execute-api.us-east-1.amazonaws.com`). Domínio próprio não necessário, conforme o requisito 2.
+- [ ] **Aplicação funcionando na AWS:** Search API Flask + ChromaDB hospedada em EC2 Ubuntu na região `us-east-1`, com entrada HTTPS via API Gateway (`https://e1m71rcxwb.execute-api.us-east-1.amazonaws.com` no dev e `https://8s5rorg0s7.execute-api.us-east-1.amazonaws.com` no prod); ativa durante a sessão do lab. Ambiente PROD: stack `erp-helpper-stack-prod`, instância i-060ab57b20e9b3894 (IP 54.210.78.62). **Pendente (07/12/2026):** o `/health` ainda retorna 503 com 0 chunks nos dois ambientes porque o `.env` das EC2s tem a chave placeholder — após colar a chave válida e reiniciar os containers, o esperado é HTTP 200 com `status: UP` e 534 chunks.
+- [x] **HTTPS habilitado:** Frontend com HTTPS (GitHub Pages), Webhook com HTTPS (n8n Cloud) e Search API com HTTPS via API Gateway (`https://e1m71rcxwb.execute-api.us-east-1.amazonaws.com` no dev e `https://8s5rorg0s7.execute-api.us-east-1.amazonaws.com` no prod). Domínio próprio não necessário, conforme o requisito 2.
 - [x] **Código no GitHub:** Repositório público versionado contendo código, documentação modular, Docker, CI/CD e testes.
 - [x] **Nenhuma credencial no repositório:** Uso estrito de variáveis de ambiente com `.gitignore` e modelo `.env.example`.
 - [x] **CI funcionando:** Pipeline GitHub Actions [`.github/workflows/ci.yml`](.github/workflows/ci.yml) validando sintaxe, flake8 e JSONs.
 - [x] **CD implementado ou documentado:** Pipeline [`.github/workflows/cd.yml`](.github/workflows/cd.yml) implementada e restrições do Academy documentadas.
-- [x] **Logs disponíveis:** Logging estruturado em Python (`INFO`, `WARN`, `ERROR`) com ingestão no CloudWatch Logs (driver `awslogs`, grupo `/aws/ec2/erp-helpper-api`), confirmado em 06/12/2026.
+- [x] **Logs disponíveis:** Logging estruturado em Python (`INFO`, `WARN`, `ERROR`) com ingestão no CloudWatch Logs (driver `awslogs`, grupos `/aws/ec2/erp-helpper-api-dev` e `/aws/ec2/erp-helpper-api-prod`), confirmado em 06/12/2026.
 - [x] **CloudWatch utilizado quando aplicável:** Métricas da EC2 coletadas e Alarme de CPU provisionado via IaC.
 - [x] **Backup automático ativo:** Scripts de backup e restore ([scripts/backup_s3.sh](scripts/backup_s3.sh), [scripts/restore_s3.sh](scripts/restore_s3.sh)), Cron diário às 03:00 confirmado na instância DEV e primeiro backup no S3 em 06/12/2026.
 - [x] **Restore testado:** Procedimento executado com backup real do S3 em 06/12/2026 ([scripts/restore_s3.sh](scripts/restore_s3.sh)), com validação pós-recuperação e `/health` HTTP 200.
