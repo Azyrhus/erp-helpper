@@ -13,7 +13,7 @@ services:
     logging:
       driver: awslogs
       options:
-        awslogs-group: /aws/ec2/erp-helpper-api
+        awslogs-group: /aws/ec2/erp-helpper-api-${ENVIRONMENT:-dev}
         awslogs-region: us-east-1
         awslogs-stream: api
     volumes:
