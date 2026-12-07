@@ -93,14 +93,18 @@ Resources:
 
   # --------------------------------------------------------------------------
   # 2b. Grupo de logs CloudWatch para o driver awslogs do Docker
-  #     (docker-compose.yml usa awslogs-group /aws/ec2/erp-helpper-api.
-  #     Sem este grupo, o container falha ao iniciar com
-  #     ResourceNotFoundException e o /health nunca responde.)
+  #     (docker-compose.yml usa awslogs-group
+  #     /aws/ec2/erp-helpper-api-${ENVIRONMENT}, com o mesmo sufixo do
+  #     ambiente. Sem este grupo, o container falha ao iniciar com
+  #     ResourceNotFoundException e o /health nunca responde.
+  #     O nome tem o sufixo do ambiente porque o grupo é único por
+  #     conta/região: se dev e prod tentassem criar o mesmo grupo,
+  #     a segunda stack falharia com "log group already exists".)
   # --------------------------------------------------------------------------
   ERPHelpperLogGroup:
     Type: AWS::Logs::LogGroup
     Properties:
-      LogGroupName: /aws/ec2/erp-helpper-api
+      LogGroupName: !Sub "/aws/ec2/erp-helpper-api-${EnvironmentName}"
       RetentionInDays: 14
 
   # --------------------------------------------------------------------------
