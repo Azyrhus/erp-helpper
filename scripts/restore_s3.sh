@@ -8,7 +8,17 @@
 
 set -euo pipefail
 
-S3_BUCKET="${BACKUP_S3_BUCKET:-erp-helpper-backups-838331457236-dev}"
+# Bucket padrão: deriva da conta AWS atual e do ENVIRONMENT do .env,
+# para não ficar preso à conta de quem escreveu o script.
+# (BACKUP_S3_BUCKET, quando definido, tem prioridade — o cron diário
+# instalado pelo UserData já passa o bucket certo.)
+if [ -z "${BACKUP_S3_BUCKET:-}" ]; then
+  _ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text 2>/dev/null || echo "")
+  _ENVIRONMENT=$(grep -E '^ENVIRONMENT=' "${APP_DIR:-/home/ubuntu/app}/.env" 2>/dev/null | cut -d= -f2 || echo dev)
+  S3_BUCKET="erp-helpper-backups-${_ACCOUNT_ID:-000000000000}-${_ENVIRONMENT:-dev}"
+else
+  S3_BUCKET="${BACKUP_S3_BUCKET}"
+fi
 APP_DIR="${APP_DIR:-/home/ubuntu/app}"
 RESTORE_TMP="/tmp/restore_db"
 BACKUP_SPECIFIC="${1:-}"
