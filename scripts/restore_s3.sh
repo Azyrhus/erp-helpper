@@ -49,8 +49,16 @@ fi
 echo "[2/4] Baixando backup do Amazon S3..."
 aws s3 cp "${S3_SOURCE}" "${LOCAL_TAR}"
 
+echo "[3/4] Parando o container e removendo a base atual..."
+# O container precisa estar parado: o chroma.sqlite3 fica travado e os
+# arquivos da base são criados pelo container como root, então a remoção
+# e a extração precisam de sudo para não falhar com "File exists" ou
+# "Operation not permitted" no tar.
+docker compose -f "${APP_DIR}/docker-compose.yml" down || true
+sudo rm -rf "${APP_DIR}/base_de_conhecimento_db"
 echo "[3/4] Descompactando e restaurando base vetorial..."
-tar -xzf "${LOCAL_TAR}" -C "${APP_DIR}"
+sudo tar -xzf "${LOCAL_TAR}" -C "${APP_DIR}"
+sudo chown -R ubuntu:ubuntu "${APP_DIR}/base_de_conhecimento_db" "${APP_DIR}/knowledge_base.json"
 
 echo "[4/4] Validando integridade da restauração..."
 if [ -d "${APP_DIR}/base_de_conhecimento_db" ] && [ -f "${APP_DIR}/knowledge_base.json" ]; then
@@ -64,6 +72,6 @@ rm -rf "${RESTORE_TMP}"
 
 echo "=========================================================="
 echo " [RESTORE] Restauração concluída com sucesso!"
-echo " Dica: Reinicie o container com: docker compose restart"
-echo " E valide com: python test_api.py health"
+echo " Dica: Suba o container com: docker compose up -d"
+echo " E valide com: curl http://localhost:5000/health"
 echo "=========================================================="
