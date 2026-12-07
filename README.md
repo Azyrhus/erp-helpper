@@ -58,10 +58,10 @@ O **ERP Helpper** é um agente de Inteligência Artificial multicanal projetado 
 | Recurso | Ambiente | Status | Link de Acesso |
 | :--- | :--- | :---: | :--- |
 | 🌐 **Frontend Web (Chat)** | GitHub Pages | Online | [Acessar Interface do Chatbot](https://Azyrhus.github.io/erp-helpper/) |
-| ⚡ **Search API (Flask/ChromaDB)** | AWS EC2 + API Gateway | Ativo durante a sessão do lab | `https://cyw6we521l.execute-api.us-east-1.amazonaws.com/search` (HTTPS via API Gateway; o backend aponta para a EC2, cujo IP muda a cada sessão) |
-| ❤️ **Health Check da API** | AWS EC2 + API Gateway | Ativo durante a sessão do lab | `https://cyw6we521l.execute-api.us-east-1.amazonaws.com/health` |
-| ⚡ **Search API — PROD** | AWS EC2 + API Gateway | Ativo durante a sessão do lab | `https://i8hgbaakk6.execute-api.us-east-1.amazonaws.com/search` (stack `erp-helpper-stack-prod`, EC2 i-07bc74bd390c5fe58, IP 44.223.19.232 — muda a cada sessão) |
-| ❤️ **Health Check — PROD** | AWS EC2 + API Gateway | Ativo durante a sessão do lab | `https://i8hgbaakk6.execute-api.us-east-1.amazonaws.com/health` |
+| ⚡ **Search API (Flask/ChromaDB)** | AWS EC2 + API Gateway | Ativo durante a sessão do lab | `https://e1m71rcxwb.execute-api.us-east-1.amazonaws.com/search` (HTTPS via API Gateway; backend na EC2 i-0ec9cea44ed8b92de, IP 18.209.9.81 — muda a cada sessão) |
+| ❤️ **Health Check da API** | AWS EC2 + API Gateway | Ativo durante a sessão do lab | `https://e1m71rcxwb.execute-api.us-east-1.amazonaws.com/health` |
+| ⚡ **Search API — PROD** | AWS EC2 + API Gateway | Ativo durante a sessão do lab | `https://8s5rorg0s7.execute-api.us-east-1.amazonaws.com/search` (stack `erp-helpper-stack-prod`, EC2 i-060ab57b20e9b3894, IP 54.210.78.62 — muda a cada sessão) |
+| ❤️ **Health Check — PROD** | AWS EC2 + API Gateway | Ativo durante a sessão do lab | `https://8s5rorg0s7.execute-api.us-east-1.amazonaws.com/health` |
 | 🔄 **Webhook do Orquestrador** | n8n Cloud | Ativo | `https://unoerpai.app.n8n.cloud/webhook/c7683d30-5ffb-448b-a9cb-2dac0ac443bb` |
 | 📦 **Workflow n8n Exportado** | Repositório | Disponível | [Arquivo JSON do Fluxo](n8n/workflow_uno_erp_helpper.json) |
 | 📞 **Canal de Voz (simulação local)** | Local | Simulação | Script `test_voice.py` com ElevenLabs TTS; integração telefônica via Twilio não implementada |
@@ -508,12 +508,12 @@ A aplicação está configurada para operar com isolamento de ambiente através 
 | Parâmetro | Desenvolvimento (`dev`) | Homologação (`hml`) | Produção (`prod`) |
 | :--- | :--- | :--- | :--- |
 | **ENVIRONMENT** | `dev` | `hml` | `prod` |
-| **Search API URL** | `http://127.0.0.1:5000` | `http://hml-api.unoerpai.internal:5000` | `https://i8hgbaakk6.execute-api.us-east-1.amazonaws.com` (API Gateway PROD; backend na EC2 i-07bc74bd390c5fe58, IP dinâmico) |
+| **Search API URL** | `http://127.0.0.1:5000` | `http://hml-api.unoerpai.internal:5000` | `https://8s5rorg0s7.execute-api.us-east-1.amazonaws.com` (API Gateway PROD; backend na EC2 i-060ab57b20e9b3894, IP 54.210.78.62 — dinâmico) |
 | **S3 Backup Bucket** | `erp-helpper-backups-<account-id>-dev` | `erp-helpper-backups-<account-id>-hml` | `erp-helpper-backups-<account-id>-prod` |
 | **Log Level** | `DEBUG` / `INFO` | `INFO` | `WARNING` / `INFO` |
 | **Servidor WSGI** | Flask Dev Server | Gunicorn (2 workers) | Gunicorn (2 workers, sem Nginx) |
 
-- **No AWS Academy:** Devido à cota restrita de instâncias e VPCs de laboratório, mantém-se um único ambiente ativo (`dev`), simulando as demais configurações via variáveis de ambiente.
+- **No AWS Academy:** Dois ambientes ativos na mesma conta (`dev` e `prod`), cada um com stack, EC2, gateway, bucket e alarme próprios; o HML não foi implantado e é simulado via variáveis de ambiente.
 - **Em Produção Real:** A separação seria feita em três contas AWS distintas gerenciadas via **AWS Organizations** (Conta Dev, Conta Hml, Conta Prod), isolando redes VPC, permissões IAM e custos.
 
 ---
@@ -615,9 +615,9 @@ Em conformidade com a diretriz do professor, a tabela a seguir mapeia detalhadam
 | :--- | :--- | :--- | :--- |
 | **IAM e Credenciais** | Utiliza-se a `LabRole` e o `LabInstanceProfile` pré-existentes. | Alunos não possuem permissão para criar usuários IAM, criar Roles personalizadas ou editar Policies. | Criação de Role dedicada (`erp-helpper-api-role`) com privilégios mínimos restritos aos recursos exatos (Least Privilege). |
 | **Sessão e Autenticação** | As sessões expiram obrigatoriamente a cada 4 horas (`AWS_SESSION_TOKEN`). | Impossibilita credenciais estáticas de longa duração no GitHub Secrets para deploy contínuo direto. | Utilização de **OpenID Connect (OIDC)** federado entre GitHub Actions e AWS IAM, dispensando credenciais estáticas. |
-| **Ambientes (DEV/HML/PROD)** | Dois ambientes ativos na mesma conta: DEV (stack `erp-helpper-stack`, API Gateway `cyw6we521l`) e PROD (stack `erp-helpper-stack-prod`, API Gateway `i8hgbaakk6`), cada um com EC2, bucket de backup e alarme próprios. HML não implantado. | O laboratório disponibiliza apenas uma conta temporária com saldo e cotas limitadas de instâncias. | Três contas AWS independentes integradas via **AWS Organizations**, isolando VPCs, bancos e faturamentos. |
-| **Frontend** | Hospedado no GitHub Pages (HTTPS), fora da AWS. O bucket S3 `erp-helpper-frontend-838331457236` já existe com o `index.html` e está pronto para servir como origem. | O CloudFront está bloqueado no Academy (sem permissão para criar ou listar distribuições), então o frontend não pôde ser servido pela AWS com HTTPS. | Em produção: frontend no S3 + CloudFront, com HTTPS e certificado gerenciado pela AWS. |
-| **Domínio e HTTPS** | Todo acesso público é HTTPS, sem domínio próprio: frontend no GitHub Pages, webhook no n8n Cloud e Search API via API Gateway (`https://cyw6we521l.execute-api.us-east-1.amazonaws.com`). | O AWS Academy bloqueia o **Amazon Route 53** (registro de domínio) e o **CloudFront** (criar/listar distribuições). | Registro de domínio corporativo no Route 53 com certificado SSL/TLS gratuito emitido via **AWS Certificate Manager (ACM)**; em produção, o frontend iria para S3 + CloudFront. |
+| **Ambientes (DEV/HML/PROD)** | Dois ambientes ativos na mesma conta: DEV (stack `erp-helpper-stack`, API Gateway `e1m71rcxwb`) e PROD (stack `erp-helpper-stack-prod`, API Gateway `8s5rorg0s7`), cada um com EC2, bucket de backup e alarme próprios. HML não implantado. | O laboratório disponibiliza apenas uma conta temporária com saldo e cotas limitadas de instâncias. | Três contas AWS independentes integradas via **AWS Organizations**, isolando VPCs, bancos e faturamentos. |
+| **Frontend** | Hospedado no GitHub Pages (HTTPS), fora da AWS. Não há bucket de frontend nesta conta do laboratório. | O CloudFront está bloqueado no Academy (sem permissão para criar ou listar distribuições), então o frontend não pôde ser servido pela AWS com HTTPS. | Em produção: frontend no S3 + CloudFront, com HTTPS e certificado gerenciado pela AWS. |
+| **Domínio e HTTPS** | Todo acesso público é HTTPS, sem domínio próprio: frontend no GitHub Pages, webhook no n8n Cloud e Search API via API Gateway (`https://e1m71rcxwb.execute-api.us-east-1.amazonaws.com` no dev e `https://8s5rorg0s7.execute-api.us-east-1.amazonaws.com` no prod). | O AWS Academy bloqueia o **Amazon Route 53** (registro de domínio) e o **CloudFront** (criar/listar distribuições). | Registro de domínio corporativo no Route 53 com certificado SSL/TLS gratuito emitido via **AWS Certificate Manager (ACM)**; em produção, o frontend iria para S3 + CloudFront. |
 | **Banco de Dados Vetorial** | ChromaDB embutido em arquivo local no disco EBS da EC2. | Limitações de cota para provisionar clusters gerenciados de grande porte (OpenSearch / Aurora Multi-AZ). | Cluster gerenciado **Amazon OpenSearch Service** ou **Amazon Aurora Serverless v2 com extensão `pgvector`**. |
 | **Alta Disponibilidade e DR** | Instância EC2 única (Single-AZ) em `us-east-1` com backups em S3. | Cotas de laboratório restringem o uso contínuo de Application Load Balancer Multi-AZ e Auto Scaling. | **Auto Scaling Group** com capacidade mínima de 2 instâncias distribuídas em diferentes Zonas de Disponibilidade (Multi-AZ) atrás de um ALB. |
 
